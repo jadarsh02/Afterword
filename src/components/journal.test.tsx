@@ -188,6 +188,21 @@ describe("finished-book editor", () => {
 });
 
 describe("collection and search journey", () => {
+  it("uses an in-flight suggestion request for a submitted search", async () => {
+    await connectedJournal();
+    let resolve!: (response: Response) => void;
+    fetcher.mockImplementation((url: string) => url.startsWith("/api/books?q=") ?
+      new Promise<Response>((done) => { resolve = done; }) : Promise.resolve(Response.json(cloud)));
+    fireEvent.click(screen.getByRole("button", { name: "Find a book" }));
+    const input = screen.getByRole("combobox", { name: /Search books/ });
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "forest" } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+    fireEvent.submit(input.closest("form")!);
+    expect(fetcher.mock.calls.filter(([url]) => String(url).startsWith("/api/books?q="))).toHaveLength(1);
+    await act(async () => { resolve(Response.json({ books: [olBook] })); });
+    expect(await screen.findByText(/1 books found/)).toBeTruthy();
+  });
   it("exchanges a personal fragment exactly once under React Strict Mode", async () => {
     history.replaceState(null, "", "/#access=personal-link");
     render(<React.StrictMode><Journal /></React.StrictMode>);
@@ -208,8 +223,8 @@ describe("collection and search journey", () => {
     render(<Journal />);
     await screen.findByText("Collection not connected");
     fireEvent.click(screen.getByRole("button", { name: "Find a book" }));
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "forest" } });
-    fireEvent.submit(screen.getByRole("searchbox").closest("form")!);
+    fireEvent.change(screen.getByRole("combobox", { name: /Search books/ }), { target: { value: "forest" } });
+    fireEvent.submit(screen.getByRole("combobox", { name: /Search books/ }).closest("form")!);
     await screen.findByText(/1 books found/);
     fireEvent.click(screen.getByRole("button", { name: /The Quiet Forest.*Alex Writer/ }));
     expect(await screen.findByRole("button", { name: "Add to my collection" })).toHaveProperty("disabled", true);
@@ -293,12 +308,12 @@ describe("collection and search journey", () => {
   it("handles catalog errors and empty results", async () => {
     await connectedJournal();
     fireEvent.click(screen.getByRole("button", { name: "Find a book" }));
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "forest" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /Search books/ }), { target: { value: "forest" } });
     fetcher.mockResolvedValueOnce(Response.json({ error: "Catalog offline" }, { status: 503 }));
-    fireEvent.submit(screen.getByRole("searchbox").closest("form")!);
+    fireEvent.submit(screen.getByRole("combobox", { name: /Search books/ }).closest("form")!);
     await screen.findByText("Catalog offline");
     fetcher.mockResolvedValueOnce(Response.json({ books: [] }));
-    fireEvent.submit(screen.getByRole("searchbox").closest("form")!);
+    fireEvent.submit(screen.getByRole("combobox", { name: /Search books/ }).closest("form")!);
     await screen.findByText("We couldn’t find that story");
   });
   it("offers recommendations, opens them, removes a book and disconnects", async () => {
