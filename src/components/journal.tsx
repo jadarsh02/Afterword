@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { type Book, type Entry, type Library, parseBackup, parseBook, statuses, statusLabels, type Status } from "@/lib/library";
 import BookEditor from "./book-editor";
 import Recommendations from "./recommendations";
+import SearchInput, { type PendingSearch } from "./search-input";
+import ThemeSelector from "./theme-selector";
 import { BookCard, Dialog, errorMessage, libraryResponse, request } from "./shared";
 
 type Tab = "collection" | "search" | "discover";
@@ -84,16 +86,25 @@ export default function Journal() {
       setLibrary(data); setNotice("Your collection is saved.");
     } finally { writeLock.current = false; setBusy(false); }
   }
-  async function search(event: React.FormEvent) {
+  async function search(event: React.FormEvent, cached: Book[] | null, pending: PendingSearch | null) {
     event.preventDefault();
     searchAbort.current?.abort();
-    const controller = new AbortController();
+    if (cached) {
+      setSearchError(""); setSearching(false); setResults(cached); setSearched(true);
+      return;
+    }
+    const controller = pending?.controller ?? new AbortController();
     searchAbort.current = controller;
     setSearching(true); setSearchError(""); setSearched(false); setResults([]);
     try {
-      const data = await request(`/api/books?q=${encodeURIComponent(query)}`, { signal: controller.signal });
-      if (!Array.isArray(data.books)) throw new Error("Invalid catalog results.");
-      if (!controller.signal.aborted) { setResults(data.books.map(parseBook)); setSearched(true); }
+      let found: Book[];
+      if (pending) found = await pending.promise;
+      else {
+        const data = await request(`/api/books?q=${encodeURIComponent(query)}`, { signal: controller.signal });
+        if (!Array.isArray(data.books)) throw new Error("Invalid catalog results.");
+        found = data.books.map(parseBook);
+      }
+      if (!controller.signal.aborted) { setResults(found); setSearched(true); }
     } catch (failure) { if (!controller.signal.aborted) setSearchError(errorMessage(failure)); }
     finally { if (!controller.signal.aborted) setSearching(false); }
   }
@@ -148,7 +159,7 @@ export default function Journal() {
         {(["collection", "search", "discover"] as Tab[]).map((item) => <button key={item} aria-current={tab === item ? "page" : undefined} onClick={() => setTab(item)}>
           {item === "collection" ? "My collection" : item === "search" ? "Find a book" : "Discover"}</button>)}
       </nav>
-      <span className={`connection ${library ? "connected" : ""}`}><span aria-hidden="true" />{connection}</span>
+      <div className="header-settings"><ThemeSelector /><span className={`connection ${library ? "connected" : ""}`}><span aria-hidden="true" />{connection}</span></div>
     </header>
     <main id="main">
       <section className="hero">
@@ -195,10 +206,8 @@ export default function Journal() {
       </section>}
       {tab === "search" && <section>
         <div className="section-heading"><div><span className="eyebrow">SO MANY STORIES, SO LITTLE TIME</span><h2>Find a book</h2></div><button className="secondary" onClick={() => setManual(true)}>+ Add manually</button></div>
-        <form className="search-form" onSubmit={(event) => void search(event)}>
-          <label><span className="sr-only">Search books by title, author, or ISBN</span><input value={query} onChange={(event) => setQuery(event.target.value)} minLength={2} maxLength={200} required placeholder="Search by title, author, or ISBN…" type="search" /></label>
-          <button className="primary" type="submit" disabled={searching}>{searching ? "Searching…" : "Search books"}</button>
-        </form>
+        <SearchInput query={query} onQueryChange={setQuery} onSelect={setSelected}
+          onSearch={(event, cached, pending) => void search(event, cached, pending)} searching={searching} />
         <p className="muted">Book details and covers from <a href="https://openlibrary.org" target="_blank" rel="noreferrer">Open Library</a>. Not every book or edition is available.</p>
         {searchError && <p className="error" role="alert">{searchError}</p>}
         {searching && <p role="status" className="muted">Looking through the shelves…</p>}

@@ -5,6 +5,8 @@ A personal, responsive reading journal: your books, reviews, and the moments tha
 ## Features
 
 - Search Open Library by title, author, or ISBN; inspect descriptions, covers, and editions.
+- See up to six book suggestions while typing in **Find a book**. Suggestions begin after two characters and a short pause; use the arrow keys and Enter to open a book, or Escape to dismiss them. Regular search remains available if suggestions fail.
+- Choose **Light**, **Dark**, or **System** in the header. The choice is saved on the current browser; System follows the device's appearance setting.
 - Add missing books manually.
 - Track Want to read, Currently reading, Finished, and Did not finish.
 - Marking Finished requires a half-star rating from 0.5 to 5; written reviews are optional. Rating/review inputs appear only for Finished books.
